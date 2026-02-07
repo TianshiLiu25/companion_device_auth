@@ -74,6 +74,7 @@ public:
     int32_t CallbackExit(uint32_t code, int32_t result) override;
 
     class CompanionDeviceAuthServiceInner;
+    class ServiceInitializer;
 
 protected:
     void OnStart() override;
@@ -87,6 +88,7 @@ private:
         uint32_t timeoutSec = MAX_SYNC_WAIT_TIME_SEC);
 
     std::shared_ptr<CompanionDeviceAuthServiceInner> inner_;
+    std::shared_ptr<ServiceInitializer> serviceInitializer_;
     std::mutex innerMutex_;
 };
 } // namespace CompanionDeviceAuth

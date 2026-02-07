@@ -15,13 +15,12 @@
 
 #include "companion_device_auth_service.h"
 
+#include "service_initializer.h"
+
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <new>
-#include <string>
-#include <vector>
 
 #include "accesstoken_kit.h"
 #include "ipc_skeleton.h"
@@ -43,20 +42,14 @@
 #include "event_manager_adapter_impl.h"
 #include "fwk_comm_manager.h"
 #include "host_binding_manager_impl.h"
-#include "icross_device_channel.h"
-#include "incoming_message_handler_registry.h"
 #include "misc_manager_impl.h"
-#include "request_factory_impl.h"
-#include "request_manager_impl.h"
 #include "sa_manager_adapter_impl.h"
-#include "security_agent_imp.h"
 #include "security_command_adapter_impl.h"
 #include "service_common.h"
 #include "singleton_manager.h"
 #include "subscription_manager.h"
 #include "system_param_manager_impl.h"
 #include "task_runner_manager.h"
-#include "time_keeper_impl.h"
 #include "tokenid_kit.h"
 #include "user_id_manager.h"
 #include "xcollie_helper.h"
@@ -65,10 +58,6 @@
 #include "driver_manager_adapter_impl.h"
 #include "idm_adapter_impl.h"
 #include "user_auth_adapter_impl.h"
-#endif
-
-#ifdef HAS_SOFT_BUS_CHANNEL
-#include "soft_bus_channel.h"
 #endif
 
 #define LOG_TAG "CDA_SA"
@@ -86,7 +75,8 @@ namespace {
 
 class CompanionDeviceAuthService::CompanionDeviceAuthServiceInner : public NoCopyable {
 public:
-    static std::shared_ptr<CompanionDeviceAuthServiceInner> Create();
+    static std::shared_ptr<CompanionDeviceAuthServiceInner> Create(
+        const std::shared_ptr<SubscriptionManager> &subscriptionManager);
 
     ResultCode SubscribeAvailableDeviceStatus(int32_t localUserId,
         const sptr<IIpcAvailableDeviceStatusCallback> &deviceStatusCallback);
@@ -107,11 +97,6 @@ public:
     bool CheckLocalUserIdValid(int32_t localUserId);
 
 private:
-    static bool CreateStep1();
-    static std::shared_ptr<IncomingMessageHandlerRegistry> CreateStep2();
-    static std::shared_ptr<CompanionDeviceAuthServiceInner> CreateStep3(
-        const std::shared_ptr<IncomingMessageHandlerRegistry> &registry);
-
     explicit CompanionDeviceAuthServiceInner(std::shared_ptr<SubscriptionManager> subscriptionManager)
         : subscriptionManagerHolder_(std::move(subscriptionManager)),
           subscriptionManager_(*subscriptionManagerHolder_)
@@ -124,143 +109,14 @@ private:
 
 using CompanionDeviceAuthServiceInner = CompanionDeviceAuthService::CompanionDeviceAuthServiceInner;
 
-std::shared_ptr<CompanionDeviceAuthServiceInner> CompanionDeviceAuthServiceInner::Create()
+std::shared_ptr<CompanionDeviceAuthServiceInner> CompanionDeviceAuthServiceInner::Create(
+    const std::shared_ptr<SubscriptionManager> &subscriptionManager)
 {
     IAM_LOGI("Start");
-
-    if (!CreateStep1()) {
-        IAM_LOGE("failed to execute CreateStep1");
+    if (subscriptionManager == nullptr) {
+        IAM_LOGE("subscriptionManager is nullptr");
         return nullptr;
     }
-
-    auto registry = CreateStep2();
-    if (registry == nullptr) {
-        IAM_LOGE("failed to execute CreateStep2");
-        return nullptr;
-    }
-
-    return CreateStep3(registry);
-}
-
-bool CompanionDeviceAuthServiceInner::CreateStep1()
-{
-    auto &adapterManager = AdapterManager::GetInstance();
-
-    // Initialize external adapters in AdapterManager
-    auto timeKeeper = TimeKeeperImpl::Create();
-    ENSURE_OR_RETURN_VAL(timeKeeper != nullptr, false);
-    adapterManager.SetTimeKeeper(timeKeeper);
-
-    auto accessTokenKitAdapter = std::make_shared<AccessTokenKitAdapterImpl>();
-    adapterManager.SetAccessTokenKitAdapter(accessTokenKitAdapter);
-
-    auto eventManagerAdapter = std::make_shared<EventManagerAdapterImpl>();
-    adapterManager.SetEventManagerAdapter(eventManagerAdapter);
-
-    auto saManagerAdapter = std::make_shared<SaManagerAdapterImpl>();
-    adapterManager.SetSaManagerAdapter(saManagerAdapter);
-
-    auto securityCommandAdapter = SecurityCommandAdapterImpl::Create();
-    ENSURE_OR_RETURN_VAL(securityCommandAdapter != nullptr, false);
-    adapterManager.SetSecurityCommandAdapter(securityCommandAdapter);
-
-    auto systemParamManager = SystemParamManagerImpl::Create();
-    ENSURE_OR_RETURN_VAL(systemParamManager != nullptr, false);
-    adapterManager.SetSystemParamManager(systemParamManager);
-
-    auto userIdManager = IUserIdManager::Create();
-    ENSURE_OR_RETURN_VAL(userIdManager != nullptr, false);
-    adapterManager.SetUserIdManager(userIdManager);
-
-#ifdef HAS_USER_AUTH_FRAMEWORK
-    auto userAuthAdapter = std::make_shared<UserAuthAdapterImpl>();
-    adapterManager.SetUserAuthAdapter(userAuthAdapter);
-
-    auto driverManagerAdapter = std::make_shared<DriverManagerAdapterImpl>();
-    adapterManager.SetDriverManagerAdapter(driverManagerAdapter);
-
-    auto idmAdapter = IdmAdapterImpl::Create();
-    ENSURE_OR_RETURN_VAL(idmAdapter != nullptr, false);
-    adapterManager.SetIdmAdapter(idmAdapter);
-#endif
-
-    return true;
-}
-
-std::shared_ptr<IncomingMessageHandlerRegistry> CompanionDeviceAuthServiceInner::CreateStep2()
-{
-    auto &singletonManager = SingletonManager::GetInstance();
-
-    // Initialize internal singletons in SingletonManager
-    auto requestManager = RequestManagerImpl::Create();
-    ENSURE_OR_RETURN_VAL(requestManager != nullptr, nullptr);
-    singletonManager.SetRequestManager(requestManager);
-
-    auto requestFactory = RequestFactoryImpl::Create();
-    ENSURE_OR_RETURN_VAL(requestFactory != nullptr, nullptr);
-    singletonManager.SetRequestFactory(requestFactory);
-
-    auto miscManager = MiscManagerImpl::Create();
-    ENSURE_OR_RETURN_VAL(miscManager != nullptr, nullptr);
-    singletonManager.SetMiscManager(miscManager);
-
-#ifndef ENABLE_TEST
-    auto securityAgent = SecurityAgentImpl::Create();
-    ENSURE_OR_RETURN_VAL(securityAgent != nullptr, nullptr);
-    singletonManager.SetSecurityAgent(securityAgent);
-#endif // ENABLE_TEST
-
-    auto registry = IncomingMessageHandlerRegistry::Create();
-    ENSURE_OR_RETURN_VAL(registry != nullptr, nullptr);
-    singletonManager.SetIncomingMessageHandlerRegistry(registry);
-
-    return registry;
-}
-
-std::shared_ptr<CompanionDeviceAuthServiceInner> CompanionDeviceAuthServiceInner::CreateStep3(
-    const std::shared_ptr<IncomingMessageHandlerRegistry> &registry)
-{
-    auto &singletonManager = SingletonManager::GetInstance();
-
-    std::vector<std::shared_ptr<ICrossDeviceChannel>> channels;
-
-#ifdef HAS_SOFT_BUS_CHANNEL
-    auto softBusChannel = SoftBusChannel::Create();
-    if (softBusChannel != nullptr) {
-        channels.push_back(softBusChannel);
-    }
-#endif
-
-    std::vector<BusinessId> businessIds = { BusinessId::DEFAULT };
-    std::vector<Capability> localCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH,
-        Capability::OBTAIN_TOKEN };
-
-    auto crossDeviceCommManager = CrossDeviceCommManagerImpl::Create(businessIds, localCapabilities, channels);
-    ENSURE_OR_RETURN_VAL(crossDeviceCommManager != nullptr, nullptr);
-    singletonManager.SetCrossDeviceCommManager(crossDeviceCommManager);
-
-    auto companionManager = CompanionManagerImpl::Create();
-    ENSURE_OR_RETURN_VAL(companionManager != nullptr, nullptr);
-    singletonManager.SetCompanionManager(companionManager);
-
-    auto hostBindingManager = HostBindingManagerImpl::Create();
-    ENSURE_OR_RETURN_VAL(hostBindingManager != nullptr, nullptr);
-    singletonManager.SetHostBindingManager(hostBindingManager);
-
-    bool registerSuccess = registry->RegisterHandlers();
-    ENSURE_OR_RETURN_VAL(registerSuccess, nullptr);
-
-    bool startSuccess = crossDeviceCommManager->Start();
-    ENSURE_OR_RETURN_VAL(startSuccess, nullptr);
-
-    auto subscriptionManager = std::make_shared<SubscriptionManager>();
-
-#ifdef HAS_USER_AUTH_FRAMEWORK
-    if (FwkCommManager::Create() == nullptr) {
-        IAM_LOGE("failed to create FwkCommManager");
-        return nullptr;
-    }
-#endif
 
     auto inner = std::shared_ptr<CompanionDeviceAuthServiceInner>(
         new (std::nothrow) CompanionDeviceAuthServiceInner(subscriptionManager));
@@ -534,17 +390,37 @@ bool CompanionDeviceAuthService::CheckPermission(int32_t &companionDeviceAuthRes
 void CompanionDeviceAuthService::OnStart()
 {
     IAM_LOGI("Start");
-    auto innerOpt = RunOnResidentSync(
-        []() -> std::shared_ptr<CompanionDeviceAuthServiceInner> {
-            auto inner = CompanionDeviceAuthServiceInner::Create();
-            ENSURE_OR_RETURN_VAL(inner != nullptr, nullptr);
+    auto serviceInitializerOpt = RunOnResidentSync(
+        []() -> std::shared_ptr<ServiceInitializer> {
+            auto serviceInitializer = ServiceInitializer::Create();
+            ENSURE_OR_RETURN_VAL(serviceInitializer != nullptr, nullptr);
             GetSystemParamManager().SetParam(CDA_IS_FUNCTION_READY_KEY, TRUE_STR);
+            IAM_LOGI("created service initializer");
+            return serviceInitializer;
+        },
+        MAX_ON_START_WAIT_TIME_SEC);
+    if (!serviceInitializerOpt.has_value() || serviceInitializerOpt.value() == nullptr) {
+        IAM_LOGE("failed to create service initializer");
+        return;
+    }
+    auto serviceInitializer = serviceInitializerOpt.value();
+    {
+        std::lock_guard<std::mutex> lock(innerMutex_);
+        serviceInitializer_ = serviceInitializer;
+    }
+
+    auto innerOpt = RunOnResidentSync(
+        [&serviceInitializer]() -> std::shared_ptr<CompanionDeviceAuthServiceInner> {
+            auto inner = CompanionDeviceAuthServiceInner::Create(serviceInitializer->GetSubscriptionManager());
+            ENSURE_OR_RETURN_VAL(inner != nullptr, nullptr);
             IAM_LOGI("created inner service");
             return inner;
         },
         MAX_ON_START_WAIT_TIME_SEC);
     if (!innerOpt.has_value() || innerOpt.value() == nullptr) {
         IAM_LOGE("failed to create inner service");
+        std::lock_guard<std::mutex> lock(innerMutex_);
+        serviceInitializer_.reset();
         return;
     }
     {
@@ -556,6 +432,7 @@ void CompanionDeviceAuthService::OnStart()
         IAM_LOGE("fail to publish companion device auth service");
         std::lock_guard<std::mutex> lock(innerMutex_);
         inner_.reset();
+        serviceInitializer_.reset();
         return;
     }
     IAM_LOGI("End");
