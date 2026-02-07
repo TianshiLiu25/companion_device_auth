@@ -30,6 +30,7 @@
 #include "system_ability.h"
 
 #include "adapter_manager.h"
+#include "base_service_initializer.h"
 #include "common_defines.h"
 #include "companion_device_auth_stub.h"
 #include "service_common.h"
@@ -74,7 +75,6 @@ public:
     int32_t CallbackExit(uint32_t code, int32_t result) override;
 
     class CompanionDeviceAuthServiceInner;
-    class ServiceInitializer;
 
 protected:
     void OnStart() override;
@@ -88,7 +88,7 @@ private:
         uint32_t timeoutSec = MAX_SYNC_WAIT_TIME_SEC);
 
     std::shared_ptr<CompanionDeviceAuthServiceInner> inner_;
-    std::shared_ptr<ServiceInitializer> serviceInitializer_;
+    std::shared_ptr<BaseServiceInitializer> baseServiceInitializer_;
     std::mutex innerMutex_;
 };
 } // namespace CompanionDeviceAuth

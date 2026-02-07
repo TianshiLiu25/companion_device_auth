@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-#include "service_initializer.h"
+#include "base_service_initializer.h"
 
 #include <memory>
 #include <new>
@@ -48,19 +48,20 @@
 #include "user_auth_adapter_impl.h"
 #include "user_id_manager.h"
 
-#define LOG_TAG "CDA_ServiceInitializer"
+#undef LOG_TAG
+#define LOG_TAG "CDA_BaseServiceInitializer"
 
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
 namespace {
-constexpr std::vector<BusinessId> SUPPORTED_BUSINESS_IDS = { BusinessId::DEFAULT };
-constexpr std::vector<Capability> LOCAL_CAPABILITIES = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH,
+const std::vector<BusinessId> SUPPORTED_BUSINESS_IDS = { BusinessId::DEFAULT };
+const std::vector<Capability> LOCAL_CAPABILITIES = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH,
     Capability::OBTAIN_TOKEN };
 } // namespace
 
-std::shared_ptr<ServiceInitializer> ServiceInitializer::Create()
+std::shared_ptr<BaseServiceInitializer> BaseServiceInitializer::Create()
 {
     IAM_LOGI("Start");
 
@@ -78,17 +79,16 @@ std::shared_ptr<ServiceInitializer> ServiceInitializer::Create()
     return CreateStep3(registry);
 }
 
-bool ServiceInitializer::CreateStep1()
+bool BaseServiceInitializer::CreateStep1()
 {
     auto &adapterManager = AdapterManager::GetInstance();
 
-    // Initialize external adapters in AdapterManager
     auto timeKeeper = TimeKeeperImpl::Create();
     ENSURE_OR_RETURN_VAL(timeKeeper != nullptr, false);
     adapterManager.SetTimeKeeper(timeKeeper);
 
-    auto accessTokenKitAdapter = std::make_shared<EventManagerAdapterImpl>();
-    adapterManager.SetEventManagerAdapter(accessTokenKitAdapter);
+    auto accessTokenKitAdapter = std::make_shared<AccessTokenKitAdapterImpl>();
+    adapterManager.SetAccessTokenKitAdapter(accessTokenKitAdapter);
 
     auto eventManagerAdapter = std::make_shared<EventManagerAdapterImpl>();
     adapterManager.SetEventManagerAdapter(eventManagerAdapter);
@@ -123,11 +123,10 @@ bool ServiceInitializer::CreateStep1()
     return true;
 }
 
-std::shared_ptr<IncomingMessageHandlerRegistry> ServiceInitializer::CreateStep2()
+std::shared_ptr<IncomingMessageHandlerRegistry> BaseServiceInitializer::CreateStep2()
 {
     auto &singletonManager = SingletonManager::GetInstance();
 
-    // Initialize internal singletons in SingletonManager
     auto requestManager = RequestManagerImpl::Create();
     ENSURE_OR_RETURN_VAL(requestManager != nullptr, nullptr);
     singletonManager.SetRequestManager(requestManager);
@@ -153,7 +152,7 @@ std::shared_ptr<IncomingMessageHandlerRegistry> ServiceInitializer::CreateStep2(
     return registry;
 }
 
-std::shared_ptr<ServiceInitializer> ServiceInitializer::CreateStep3(
+std::shared_ptr<BaseServiceInitializer> BaseServiceInitializer::CreateStep3(
     const std::shared_ptr<IncomingMessageHandlerRegistry> &registry)
 {
     auto &singletonManager = SingletonManager::GetInstance();
@@ -195,13 +194,18 @@ std::shared_ptr<ServiceInitializer> ServiceInitializer::CreateStep3(
     }
 #endif
 
-    auto initializer = std::shared_ptr<ServiceInitializer>(new (std::nothrow) ServiceInitializer(subscriptionManager));
+    auto initializer = std::shared_ptr<BaseServiceInitializer>(new (std::nothrow) BaseServiceInitializer(subscriptionManager));
     ENSURE_OR_RETURN_VAL(initializer != nullptr, nullptr);
     IAM_LOGI("End");
     return initializer;
 }
 
-std::shared_ptr<SubscriptionManager> ServiceInitializer::GetSubscriptionManager() const
+BaseServiceInitializer::BaseServiceInitializer(std::shared_ptr<SubscriptionManager> subscriptionManager)
+    : subscriptionManagerHolder_(std::move(subscriptionManager))
+{
+}
+
+std::shared_ptr<SubscriptionManager> BaseServiceInitializer::GetSubscriptionManager() const
 {
     return subscriptionManagerHolder_;
 }

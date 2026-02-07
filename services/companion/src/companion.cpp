@@ -246,9 +246,11 @@ void Companion::StartTemplateAddToIdmTimer()
         return;
     }
 
-    ScopeGuard guard([this]() {
-        IAM_LOGE("%{public}s failed to start timer, triggering timeout handler", GetDescription());
-        HandleTemplateAddToIdmTimeout();
+    ScopeGuard guard([weakSelf = weak_from_this()]() {
+        auto self = weakSelf.lock();
+        ENSURE_OR_RETURN_DESC(self->GetDescription(), self != nullptr);
+        IAM_LOGE("%{public}s failed to start timer, triggering timeout handler", self->GetDescription());
+        self->HandleTemplateAddToIdmTimeout();
     });
 
     IAM_LOGI("%{public}s starting template add timer, timeout: %{public}u ms", GetDescription(),

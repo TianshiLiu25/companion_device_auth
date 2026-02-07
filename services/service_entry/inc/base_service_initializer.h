@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef SERVICE_INITIALIZER_H
-#define SERVICE_INITIALIZER_H
+#ifndef BASE_SERVICE_INITIALIZER_H
+#define BASE_SERVICE_INITIALIZER_H
 
 #include <memory>
 
@@ -26,19 +26,19 @@ namespace CompanionDeviceAuth {
 
 class SubscriptionManager;
 
-class ServiceInitializer : public NoCopyable {
+class BaseServiceInitializer : public NoCopyable {
 public:
-    static std::shared_ptr<ServiceInitializer> Create();
+    static std::shared_ptr<BaseServiceInitializer> Create();
 
     std::shared_ptr<SubscriptionManager> GetSubscriptionManager() const;
 
 private:
     static bool CreateStep1();
     static std::shared_ptr<class IncomingMessageHandlerRegistry> CreateStep2();
-    static std::shared_ptr<ServiceInitializer> CreateStep3(
+    static std::shared_ptr<BaseServiceInitializer> CreateStep3(
         const std::shared_ptr<class IncomingMessageHandlerRegistry> &registry);
 
-    explicit ServiceInitializer(std::shared_ptr<SubscriptionManager> subscriptionManager);
+    explicit BaseServiceInitializer(std::shared_ptr<SubscriptionManager> subscriptionManager);
     std::shared_ptr<SubscriptionManager> subscriptionManagerHolder_;
 };
 
@@ -46,4 +46,4 @@ private:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // SERVICE_INITIALIZER_H
+#endif // BASE_SERVICE_INITIALIZER_H

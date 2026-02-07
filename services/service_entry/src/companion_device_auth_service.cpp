@@ -15,7 +15,7 @@
 
 #include "companion_device_auth_service.h"
 
-#include "service_initializer.h"
+#include "base_service_initializer.h"
 
 #include <cstdint>
 #include <memory>
@@ -368,7 +368,7 @@ sptr<CompanionDeviceAuthService> CompanionDeviceAuthService::GetInstance()
     return instance;
 }
 
-CompanionDeviceAuthService::CompanionDeviceAuthService() : SystemAbility(COMPANION_DEVICE_AUTH_SA_ID, true)
+CompanionDeviceAuthService::CompanionDeviceAuthService() : SystemAbility(SUBSYS_USERIAM_SYS_ABILITY_COMPANIONDEVICEAUTH, true)
 {
 }
 
@@ -390,49 +390,43 @@ bool CompanionDeviceAuthService::CheckPermission(int32_t &companionDeviceAuthRes
 void CompanionDeviceAuthService::OnStart()
 {
     IAM_LOGI("Start");
-    auto serviceInitializerOpt = RunOnResidentSync(
-        []() -> std::shared_ptr<ServiceInitializer> {
-            auto serviceInitializer = ServiceInitializer::Create();
-            ENSURE_OR_RETURN_VAL(serviceInitializer != nullptr, nullptr);
+    auto resultOpt = RunOnResidentSync(
+        []() -> std::pair<std::shared_ptr<BaseServiceInitializer>, std::shared_ptr<CompanionDeviceAuthServiceInner>> {
+            auto baseServiceInitializer = BaseServiceInitializer::Create();
+            ENSURE_OR_RETURN_VAL(baseServiceInitializer != nullptr, std::make_pair(nullptr, nullptr));
             GetSystemParamManager().SetParam(CDA_IS_FUNCTION_READY_KEY, TRUE_STR);
-            IAM_LOGI("created service initializer");
-            return serviceInitializer;
+            IAM_LOGI("created base service initializer");
+
+            auto inner = CompanionDeviceAuthServiceInner::Create(baseServiceInitializer->GetSubscriptionManager());
+            ENSURE_OR_RETURN_VAL(inner != nullptr, std::make_pair(nullptr, nullptr));
+            IAM_LOGI("created inner service");
+
+            return std::make_pair(baseServiceInitializer, inner);
         },
         MAX_ON_START_WAIT_TIME_SEC);
-    if (!serviceInitializerOpt.has_value() || serviceInitializerOpt.value() == nullptr) {
-        IAM_LOGE("failed to create service initializer");
+
+    if (!resultOpt.has_value()) {
+        IAM_LOGE("failed to create service - timeout");
         return;
-    }
-    auto serviceInitializer = serviceInitializerOpt.value();
-    {
-        std::lock_guard<std::mutex> lock(innerMutex_);
-        serviceInitializer_ = serviceInitializer;
     }
 
-    auto innerOpt = RunOnResidentSync(
-        [&serviceInitializer]() -> std::shared_ptr<CompanionDeviceAuthServiceInner> {
-            auto inner = CompanionDeviceAuthServiceInner::Create(serviceInitializer->GetSubscriptionManager());
-            ENSURE_OR_RETURN_VAL(inner != nullptr, nullptr);
-            IAM_LOGI("created inner service");
-            return inner;
-        },
-        MAX_ON_START_WAIT_TIME_SEC);
-    if (!innerOpt.has_value() || innerOpt.value() == nullptr) {
-        IAM_LOGE("failed to create inner service");
-        std::lock_guard<std::mutex> lock(innerMutex_);
-        serviceInitializer_.reset();
+    auto [baseServiceInitializer, inner] = resultOpt.value();
+    if (baseServiceInitializer == nullptr || inner == nullptr) {
+        IAM_LOGE("failed to create base service initializer or inner service");
         return;
     }
+
     {
         std::lock_guard<std::mutex> lock(innerMutex_);
-        inner_ = innerOpt.value();
+        baseServiceInitializer_ = baseServiceInitializer;
+        inner_ = inner;
     }
 
     if (!Publish(CompanionDeviceAuthService::GetInstance())) {
         IAM_LOGE("fail to publish companion device auth service");
         std::lock_guard<std::mutex> lock(innerMutex_);
         inner_.reset();
-        serviceInitializer_.reset();
+        baseServiceInitializer_.reset();
         return;
     }
     IAM_LOGI("End");
