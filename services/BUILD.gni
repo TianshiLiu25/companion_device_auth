@@ -121,6 +121,7 @@ companion_device_auth_service_static_sources = [
   "request/src/request_manager_impl.cpp",
   "security_agent/src/companion_device_auth_ffi_util.cpp",
   "security_agent/src/security_agent_impl.cpp",
+  "service_entry/src/service_initializer.cpp",
   "service_entry/src/subscription/available_device_subscription.cpp",
   "service_entry/src/subscription/continuous_auth_subscription.cpp",
   "service_entry/src/subscription/subscription_manager.cpp",

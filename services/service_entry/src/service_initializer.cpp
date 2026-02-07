@@ -195,8 +195,7 @@ std::shared_ptr<ServiceInitializer> ServiceInitializer::CreateStep3(
     }
 #endif
 
-    auto initializer = std::shared_ptr<ServiceInitializer>(
-        new (std::nothrow) ServiceInitializer(subscriptionManager));
+    auto initializer = std::shared_ptr<ServiceInitializer>(new (std::nothrow) ServiceInitializer(subscriptionManager));
     ENSURE_OR_RETURN_VAL(initializer != nullptr, nullptr);
     IAM_LOGI("End");
     return initializer;
